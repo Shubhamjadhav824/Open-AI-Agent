@@ -1,0 +1,65 @@
+---
+title: 人間の介入（HITL）
+description: Add a human in the loop check for your agent executions
+---
+
+import { Aside, Code } from '@astrojs/starlight/components';
+import humanInTheLoopExample from '../../../../../../examples/docs/human-in-the-loop/index.ts?raw';
+import toolApprovalDefinition from '../../../../../../examples/docs/human-in-the-loop/toolApprovalDefinition.ts?raw';
+
+このガイドでは、 SDK に内蔵された Human in the loop (人間の介入) サポートを使って、人の介入に基づきエージェントの実行を一時停止・再開する方法を説明します。
+
+現在の主なユースケースは、機微なツール実行に対して承認を求めることです。
+
+## 承認リクエスト
+
+承認が必要なツールは、`needsApproval` オプションを `true` に設定するか、 boolean を返す async 関数を指定して定義できます。
+
+<Code
+  lang="typescript"
+  code={toolApprovalDefinition}
+  title="ツール承認の定義"
+  meta={`{10}`}
+/>
+
+### フロー
+
+1. エージェントが 1 つ以上のツールを呼び出すと判断した場合、`needsApproval` を評価して、そのツールに承認が必要かを確認します。
+2. 承認が必要な場合、エージェントは、すでに承認済みか却下済みかを確認します。
+   - 承認も却下もされていない場合、ツールはエージェントに対し、そのツール呼び出しは実行できないという固定メッセージを返します
+   - 承認／却下が未決の場合は、ツール承認リクエストがトリガーされます
+3. エージェントはすべてのツール承認リクエストを収集し、実行を中断します
+4. 中断がある場合、[エージェントの実行結果](/openai-agents-js/ja/guides/result) には、保留中のステップを説明する `interruptions` 配列が含まれます。ツール呼び出しに確認が必要な場合は、`type: "tool_approval_item"` の `ToolApprovalItem` が現れます
+5. ツール呼び出しを承認または却下するには、`result.state.approve(interruption)` または `result.state.reject(interruption)` を呼び出します
+6. すべての中断を処理したら、`result.state` を `runner.run(agent, state)` に渡して実行を再開できます。ここで `agent` は、全体の実行をトリガーした元のエージェントです
+7. このフローはステップ 1 から再開します
+
+## 例
+
+以下は、ターミナルで承認を促し、状態を一時的にファイルに保存する Human in the loop (人間の介入) フローの、より完全な例です。
+
+<Code
+  lang="typescript"
+  code={humanInTheLoopExample}
+  title="Human in the loop (人間の介入)"
+/>
+
+動作するエンドツーエンド版については、[完全なサンプルスクリプト](https://github.com/openai/openai-agents-js/tree/main/examples/agent-patterns/human-in-the-loop.ts) を参照してください。
+
+## 承認に時間がかかる場合の対処
+
+Human in the loop (人間の介入) フローは、サーバーを稼働させ続けなくても、長時間中断できるように設計されています。リクエストをいったん終了して後で続行する必要がある場合は、状態をシリアライズして、後で再開できます。
+
+状態は `JSON.stringify(result.state)` を使ってシリアライズでき、シリアライズ済みの状態を `RunState.fromString(agent, serializedState)` に渡すことで後から再開できます。ここで `agent` は、全体の実行をトリガーしたエージェントのインスタンスです。
+
+この方法なら、シリアライズした状態をデータベースやリクエストと一緒に保存できます。
+
+### 保留タスクのバージョニング
+
+<Aside>
+  これは主に、エージェントに変更を加えながら、シリアライズした状態を長期間保存しようとしている場合に該当します。
+</Aside>
+
+承認リクエストに時間がかかり、エージェント定義を意味のある形でバージョン管理したい、または Agents SDK のバージョンを上げたい場合は、現時点では、パッケージエイリアスを使って Agents SDK の 2 つのバージョンを並行インストールし、独自のブランチングロジックを実装することをおすすめします。
+
+実際には、独自コードにバージョン番号を割り当ててシリアライズ済み状態と一緒に保存し、逆シリアル化時に正しいコードバージョンへ誘導することを意味します。

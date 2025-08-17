@@ -1,0 +1,164 @@
+---
+title: 音声エージェントの構築
+description: Learn how to build voice agents using the OpenAI Agents SDK, what features are available, how to architecture your application, and more.
+---
+
+import { Steps, Aside, Code } from '@astrojs/starlight/components';
+import createAgentExample from '../../../../../../../examples/docs/voice-agents/createAgent.ts?raw';
+import multiAgentsExample from '../../../../../../../examples/docs/voice-agents/multiAgents.ts?raw';
+import createSessionExample from '../../../../../../../examples/docs/voice-agents/createSession.ts?raw';
+import configureSessionExample from '../../../../../../../examples/docs/voice-agents/configureSession.ts?raw';
+import handleAudioExample from '../../../../../../../examples/docs/voice-agents/handleAudio.ts?raw';
+import defineToolExample from '../../../../../../../examples/docs/voice-agents/defineTool.ts?raw';
+import toolApprovalEventExample from '../../../../../../../examples/docs/voice-agents/toolApprovalEvent.ts?raw';
+import guardrailsExample from '../../../../../../../examples/docs/voice-agents/guardrails.ts?raw';
+import guardrailSettingsExample from '../../../../../../../examples/docs/voice-agents/guardrailSettings.ts?raw';
+import audioInterruptedExample from '../../../../../../../examples/docs/voice-agents/audioInterrupted.ts?raw';
+import sessionInterruptExample from '../../../../../../../examples/docs/voice-agents/sessionInterrupt.ts?raw';
+import sessionHistoryExample from '../../../../../../../examples/docs/voice-agents/sessionHistory.ts?raw';
+import historyUpdatedExample from '../../../../../../../examples/docs/voice-agents/historyUpdated.ts?raw';
+import updateHistoryExample from '../../../../../../../examples/docs/voice-agents/updateHistory.ts?raw';
+import customWebRTCTransportExample from '../../../../../../../examples/docs/voice-agents/customWebRTCTransport.ts?raw';
+import websocketSessionExample from '../../../../../../../examples/docs/voice-agents/websocketSession.ts?raw';
+import transportEventsExample from '../../../../../../../examples/docs/voice-agents/transportEvents.ts?raw';
+import thinClientExample from '../../../../../../../examples/docs/voice-agents/thinClient.ts?raw';
+import toolHistoryExample from '../../../../../../../examples/docs/voice-agents/toolHistory.ts?raw';
+import sendMessageExample from '../../../../../../../examples/docs/voice-agents/sendMessage.ts?raw';
+import serverAgentExample from '../../../../../../../examples/docs/voice-agents/serverAgent.ts?raw';
+import delegationAgentExample from '../../../../../../../examples/docs/voice-agents/delegationAgent.ts?raw';
+import turnDetectionExample from '../../../../../../../examples/docs/voice-agents/turnDetection.ts?raw';
+
+## 音声の取り扱い
+
+デフォルトの `OpenAIRealtimeWebRTC` のような一部のトランスポート層は、音声の入力と出力を自動で処理します。`OpenAIRealtimeWebSocket` のようなその他のトランスポート メカニズムでは、セッション音声を自分で処理する必要があります:
+
+<Code lang="typescript" code={handleAudioExample} />
+
+## セッションの設定
+
+セッションは、構築時に [`RealtimeSession`](/openai-agents-js/openai/agents-realtime/classes/realtimesession/) に追加のオプションを渡すか、`connect(...)` を呼び出すときに構成できます。
+
+<Code lang="typescript" code={configureSessionExample} />
+
+これらのトランスポート層では、[セッション](https://platform.openai.com/docs/api-reference/realtime-client-events/session/update) に一致する任意の パラメーター を渡せます。
+
+[RealtimeSessionConfig](/openai-agents-js/openai/agents-realtime/type-aliases/realtimesessionconfig/) に一致する パラメーター がまだない新しい パラメーター の場合は、`providerData` を使用できます。`providerData` に渡したものは `session` オブジェクトの一部としてそのまま渡されます。
+
+## ハンドオフ
+
+通常の エージェント と同様に、ハンドオフ を使って エージェント を複数に分割し、それらをオーケストレーションすることで エージェント の性能を高め、問題の範囲を明確にできます。
+
+<Code lang="typescript" code={multiAgentsExample} />
+
+通常の エージェント と異なり、リアルタイムエージェント における ハンドオフ は少し挙動が異なります。ハンドオフ が行われると、進行中のセッションは新しい エージェント 構成で更新されます。これにより、エージェント は進行中の会話履歴に自動的にアクセスでき、現在は入力フィルターが適用されません。
+
+さらに、これにより ハンドオフ の一部として `voice` や `model` を変更することはできません。また、接続できるのは他の リアルタイムエージェント のみです。別のモデル、たとえば `o4-mini` のような推論モデルを使用する必要がある場合は、[ツールによる委譲](#delegation-through-tools) を使用できます。
+
+## ツール
+
+通常の エージェント と同様に、リアルタイムエージェント はアクションを実行するためにツールを呼び出せます。通常の エージェント で使用するのと同じ `tool()` 関数でツールを定義できます。
+
+<Code lang="typescript" code={defineToolExample} />
+
+リアルタイムエージェント で使えるのは 関数ツール のみで、これらのツールは リアルタイム セッション と同じ場所で実行されます。つまり、ブラウザで リアルタイム セッション を実行している場合、ツールもブラウザで実行されます。よりセンシティブな処理が必要な場合は、ツール内からバックエンド サーバー へ HTTP リクエストを行ってください。
+
+ツールの実行中、エージェント は ユーザー からの新しいリクエストを処理できません。体験を向上させる 1 つの方法は、ツールを実行しようとしていることを事前に エージェント に告げさせる、または特定のフレーズを話させてツール実行のための時間を稼がせることです。
+
+### 会話履歴へのアクセス
+
+エージェント が特定のツールを呼び出す際に渡した引数に加えて、リアルタイム セッション が追跡している現在の会話履歴のスナップショットにもアクセスできます。これは、会話の現在の状態に基づいてより複雑なアクションを実行する必要がある場合や、[委譲のためのツール](#delegation-through-tools) を使う予定がある場合に役立ちます。
+
+<Code lang="typescript" code={toolHistoryExample} />
+
+<Aside type="note">
+  渡される履歴は、ツール呼び出し時点のスナップショットです。ユーザーの直近の発話の書き起こしは、まだ利用可能でない場合があります。
+</Aside>
+
+### ツール実行前の承認
+
+ツールを `needsApproval: true` で定義すると、エージェント はツールを実行する前に `tool_approval_requested` イベントを発行します。
+
+このイベントをリッスンすることで、ツール呼び出しを承認または拒否するための UI を ユーザー に表示できます。
+
+<Code lang="typescript" code={toolApprovalEventExample} />
+
+<Aside type="note">
+  ツール呼び出しの承認待ちの間、音声エージェント は ユーザー
+  からの新しいリクエストを処理できません。
+</Aside>
+
+## ガードレール
+
+ガードレール は、エージェント の発話が一連のルールに違反していないかを監視し、違反していれば即座に応答を打ち切る手段を提供します。これらの ガードレール チェックは、エージェント の応答の書き起こしに基づいて実行されるため、モデルのテキスト出力が有効である必要があります（デフォルトで有効です）。
+
+提供した ガードレール は、モデルの応答が返ってくるのに合わせて非同期に実行され、たとえば「特定の禁止ワードに言及した」など事前に定義した分類トリガーに基づいて応答を打ち切れます。
+
+ガードレール が作動すると、セッションは `guardrail_tripped` イベントを発行します。イベントには、ガードレール を作動させた `itemId` を含む `details` オブジェクトも含まれます。
+
+<Code lang="typescript" code={guardrailsExample} />
+
+デフォルトでは ガードレール は 100 文字ごと、または応答テキストの生成が終わった時点で実行されます。音声で話すほうが通常は時間がかかるため、ほとんどの場合 ユーザー がそれを聞く前に ガードレール が違反を検知できます。
+
+この動作を変更したい場合は、`outputGuardrailSettings` オブジェクトをセッションに渡します。
+
+<Code lang="typescript" code={guardrailSettingsExample} />
+
+## ターン検出 / 音声活動検出
+
+リアルタイム セッション は、ビルトインの [Realtime API の音声活動検出モード](https://platform.openai.com/docs/guides/realtime-vad) を使って ユーザー が話しているタイミングを自動検出し、新しいターンをトリガーします。
+
+音声活動検出モードは、`turnDetection` オブジェクトをセッションに渡すことで変更できます。
+
+<Code lang="typescript" code={turnDetectionExample} />
+
+ターン検出の設定を調整すると、不要な割り込みの較正や無音への対処に役立ちます。さまざまな設定の詳細は [Realtime API のドキュメント](https://platform.openai.com/docs/guides/realtime-vad) を参照してください
+
+## 割り込み
+
+ビルトインの音声活動検出を使用している場合、エージェント の発話にかぶせて話すと、エージェント は自動的にそれを検知し、発話内容に基づいてコンテキストを更新します。また、`audio_interrupted` イベントも発行します。これはすべての音声再生を即座に停止するために使用できます（WebSocket 接続にのみ適用）
+
+<Code lang="typescript" code={audioInterruptedExample} />
+
+UI に「停止」ボタンを用意するなど、手動で割り込みを行いたい場合は、`interrupt()` を手動で呼び出せます:
+
+<Code lang="typescript" code={sessionInterruptExample} />
+
+いずれの場合も、リアルタイム セッション は エージェント の生成の割り込み、ユーザー に対して何が話されたかに関する エージェント の知識の切り詰め、履歴の更新の両方を処理します。
+
+エージェント への接続に WebRTC を使用している場合は、音声出力もクリアされます。WebSocket を使用している場合は、再生キューにある音声の再生を停止するなど、この処理を自分で行う必要があります。
+
+## テキスト入力
+
+エージェント にテキスト入力を送信する場合は、`RealtimeSession` の `sendMessage` メソッドを使用できます。
+
+エージェント とのやり取りを 2 つのモダリティで有効にしたい場合や、会話に追加のコンテキストを提供したい場合に便利です。
+
+<Code lang="typescript" code={sendMessageExample} />
+
+## 会話履歴の管理
+
+`RealtimeSession` は会話履歴を `history` プロパティで自動管理します:
+
+これを使って顧客向けに履歴を表示したり、追加の処理を行ったりできます。この履歴は会話の進行中に絶えず変化するため、`history_updated` イベントをリッスンできます。
+
+履歴を修正したい場合（メッセージを完全に削除する、またはその書き起こしを更新するなど）は、`updateHistory` メソッドを使用できます。
+
+<Code lang="typescript" code={updateHistoryExample} />
+
+### 制限事項
+
+1. 現在、関数ツールの呼び出しを後から更新/変更することはできません
+2. 履歴内のテキスト出力には、トランスクリプトとテキスト モダリティを有効にする必要があります
+3. 割り込みにより切り詰められた応答にはトランスクリプトがありません
+
+## ツールによる委譲
+
+![ツールによる委譲](https://cdn.openai.com/API/docs/diagram-speech-to-speech-agent-tools.png)
+
+会話履歴とツール呼び出しを組み合わせることで、会話を別のバックエンド エージェントに委譲して、より複雑な処理を実行し、その結果を ユーザー に返せます。
+
+<Code lang="typescript" code={delegationAgentExample} />
+
+以下のコードは サーバー 上で実行されます。この例では Next.js の Server Actions を通じて実行します。
+
+<Code lang="typescript" code={serverAgentExample} />

@@ -1,0 +1,85 @@
+---
+title: AI SDK で任意モデルを指定
+description: Connect your Agents SDK agents to any model through the Vercel's AI SDK
+---
+
+import { Aside, Steps, Code } from '@astrojs/starlight/components';
+import aiSdkSetupExample from '../../../../../../examples/docs/extensions/ai-sdk-setup.ts?raw';
+
+<Aside type="caution">
+  このアダプターはまだ beta
+  です。一部のモデルプロバイダー、特に小規模なものでは問題が発生する場合があります。問題は
+  [GitHub issues](https://github.com/openai/openai-agents-js/issues)
+  から報告してください。迅速に修正します。
+</Aside>
+
+標準で Agents SDK は Responses API または Chat Completions API を通じて OpenAI モデルと動作します。ただし、他のモデルを使いたい場合は、[Vercel の AI SDK](https://sdk.vercel.ai/) がこのアダプター経由で Agents SDK に組み込める多数の対応モデルを提供します。
+
+## セットアップ
+
+<Steps>
+
+1. extensions パッケージをインストールして AI SDK アダプターを導入します:
+
+   ```bash
+   npm install @openai/agents-extensions
+   ```
+
+2. [Vercel の AI SDK](https://sdk.vercel.ai/docs/models/overview) から目的のモデルパッケージを選び、インストールします:
+
+   ```bash
+   npm install @ai-sdk/openai@"^1.0.0"
+   ```
+
+3. アダプターとモデルをインポートして、エージェントに接続します:
+
+   ```typescript
+   import { openai } from '@ai-sdk/openai';
+   import { aisdk } from '@openai/agents-extensions';
+   ```
+
+4. エージェントが使用するモデルのインスタンスを初期化します:
+
+   ```typescript
+   const model = aisdk(openai('o4-mini'));
+   ```
+
+</Steps>
+
+<Aside type="caution">
+  Vercel の AI SDK は最近 v2 に移行しましたが、 openai agent extensions はまだ
+  v2 と互換性がありません。 そのため Vercel の AI SDK は v1
+  バージョンをインストールする必要があります。
+</Aside>
+
+## 例
+
+<Code lang="typescript" code={aiSdkSetupExample} title="AI SDK セットアップ" />
+
+## プロバイダーのメタデータの受け渡し
+
+メッセージにプロバイダー固有のオプションを添えて送信する必要がある場合は、`providerMetadata` を通して渡します。値は基盤の AI SDK モデルにそのまま転送されます。たとえば、Agents SDK で次の `providerData` は
+
+```ts
+providerData: {
+  anthropic: {
+    cacheControl: {
+      type: 'ephemeral';
+    }
+  }
+}
+```
+
+AI SDK 連携を使用する場合は
+
+```ts
+providerMetadata: {
+  anthropic: {
+    cacheControl: {
+      type: 'ephemeral';
+    }
+  }
+}
+```
+
+になります。

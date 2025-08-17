@@ -1,0 +1,178 @@
+---
+title: エージェント
+description: Learn more about how to define agents in the OpenAI Agents SDK for JavaScript / TypeScript
+---
+
+import { Code } from '@astrojs/starlight/components';
+import simpleAgent from '../../../../../../examples/docs/agents/simpleAgent.ts?raw';
+import agentWithTools from '../../../../../../examples/docs/agents/agentWithTools.ts?raw';
+import agentWithContext from '../../../../../../examples/docs/agents/agentWithContext.ts?raw';
+import agentWithAodOutputType from '../../../../../../examples/docs/agents/agentWithAodOutputType.ts?raw';
+import agentWithHandoffs from '../../../../../../examples/docs/agents/agentWithHandoffs.ts?raw';
+import agentWithDynamicInstructions from '../../../../../../examples/docs/agents/agentWithDynamicInstructions.ts?raw';
+import agentWithLifecycleHooks from '../../../../../../examples/docs/agents/agentWithLifecycleHooks.ts?raw';
+import agentCloning from '../../../../../../examples/docs/agents/agentCloning.ts?raw';
+import agentForcingToolUse from '../../../../../../examples/docs/agents/agentForcingToolUse.ts?raw';
+
+エージェントは OpenAI Agents SDK の主要な基本コンポーネントです。 **エージェント** は、次のように設定された大規模言語モデル (LLM) です:
+
+- **Instructions** – モデルに _自分は誰か_ と _どう応答すべきか_ を伝える システムプロンプト
+- **Model** – どの OpenAI モデルを呼び出すか、任意のモデル調整パラメーター
+- **Tools** – LLM がタスクを達成するために呼び出せる関数や API の一覧
+
+<Code lang="typescript" code={simpleAgent} title="基本的なエージェント定義" />
+
+このページの残りでは、エージェントのすべての機能を詳しく説明します。
+
+---
+
+## 基本設定
+
+`Agent` コンストラクターは 1 つの設定オブジェクトを受け取ります。最も一般的に使用される
+プロパティは次のとおりです。
+
+| Property        | Required | Description                                                                                        |
+| --------------- | -------- | -------------------------------------------------------------------------------------------------- |
+| `name`          | yes      | 短い人間が読める識別子                                                                             |
+| `instructions`  | yes      | システムプロンプト（文字列 **or** 関数 – [動的 instructions](#dynamic-instructions) を参照）       |
+| `model`         | no       | モデル名 **or** カスタムの [`Model`](/openai-agents-js/openai/agents/interfaces/model/) 実装       |
+| `modelSettings` | no       | 調整パラメーター（temperature、top_p など）                                                        |
+| `tools`         | no       | モデルが呼び出せる [`Tool`](/openai-agents-js/openai/agents/type-aliases/tool/) インスタンスの配列 |
+
+<Code
+  lang="typescript"
+  code={agentWithTools}
+  title="ツール付きのエージェント"
+/>
+
+---
+
+## コンテキスト
+
+エージェントは **コンテキスト型に対してジェネリック** です — すなわち `Agent<TContext, TOutput>`。この _コンテキスト_ は
+あなたが作成して `Runner.run()` に渡す依存性注入オブジェクトです。これはすべてのツール、ガードレール、ハンドオフ などに転送され、
+状態の保存や共有サービス（データベース接続、ユーザー メタデータ、機能フラグ、…）の提供に役立ちます。
+
+<Code
+  lang="typescript"
+  code={agentWithContext}
+  title="コンテキスト付きのエージェント"
+/>
+
+---
+
+## 出力タイプ
+
+デフォルトでは、エージェントは **プレーンテキスト**（`string`）を返します。モデルに構造化オブジェクトを返させたい場合は、
+`outputType` プロパティを指定できます。SDK は次を受け付けます:
+
+1. [Zod](https://github.com/colinhacks/zod) スキーマ（`z.object({...})`）
+2. 任意の JSON‑schema 互換オブジェクト
+
+<Code
+  lang="typescript"
+  code={agentWithAodOutputType}
+  title="Zod を使った構造化出力"
+/>
+
+`outputType` を指定すると、SDK はプレーンテキストではなく structured outputs を自動的に使用します。
+
+---
+
+## ハンドオフ
+
+エージェントは `handoffs` プロパティを介して他のエージェントに **委譲** できます。一般的なパターンは、
+会話をより専門的なサブエージェントに振り分ける トリアージ エージェント を使うことです。
+
+<Code
+  lang="typescript"
+  code={agentWithHandoffs}
+  title="ハンドオフ付きのエージェント"
+/>
+
+このパターンの詳細は、[ハンドオフ](/openai-agents-js/ja/guides/handoffs) をご覧ください。
+
+---
+
+## 動的 instructions
+
+`instructions` は文字列の代わりに **関数** にできます。この関数は現在の
+`RunContext` と Agent インスタンスを受け取り、文字列 _または_ `Promise<string>` を返すことができます。
+
+<Code
+  lang="typescript"
+  code={agentWithDynamicInstructions}
+  title="動的 instructions のエージェント"
+/>
+
+同期関数と `async` 関数の両方がサポートされます。
+
+---
+
+## ライフサイクルフック
+
+高度なユースケースでは、イベントをリッスンすることでエージェントのライフサイクルを観察できます
+
+<Code
+  lang="typescript"
+  code={agentWithLifecycleHooks}
+  title="ライフサイクルフック付きのエージェント"
+/>
+
+---
+
+## ガードレール
+
+ガードレールを使うと、ユーザー入力やエージェント出力を検証・変換できます。`inputGuardrails` と
+`outputGuardrails` 配列で設定します。詳細は
+[ガードレール](/openai-agents-js/ja/guides/guardrails) を参照してください。
+
+---
+
+## エージェントのクローン/コピー
+
+既存のエージェントを少しだけ変更した版が必要ですか？ `clone()` メソッドを使うと、完全に新しい `Agent` インスタンスが返ります。
+
+<Code
+  lang="typescript"
+  code={agentCloning}
+  title="エージェントのクローン作成"
+/>
+
+---
+
+## ツール使用の強制
+
+ツールを提供しても、LLM が必ずしも呼び出すとは限りません。`modelSettings.tool_choice` でツール使用を **強制** できます:
+
+1. `'auto'`（デフォルト） – ツールを使うかどうかは LLM が判断
+2. `'required'` – LLM はツールを _必ず_ 呼び出す（どれを使うかは選べる）
+3. `'none'` – LLM はツールを呼び出しては **いけない**
+4. 特定のツール名（例: `'calculator'`）– LLM はその特定のツールを呼び出す必要がある
+
+<Code lang="typescript" code={agentForcingToolUse} title="ツール使用の強制" />
+
+### 無限ループの防止
+
+ツール呼び出し後、SDK は `tool_choice` を自動的に `'auto'` にリセットします。これにより、モデルがツール呼び出しを繰り返して
+無限ループに入るのを防ぎます。この挙動は `resetToolChoice` フラグで上書きするか、`toolUseBehavior` を設定して変更できます:
+
+- `'run_llm_again'`（デフォルト）– ツール結果を使って LLM をもう一度実行
+- `'stop_on_first_tool'` – 最初のツール結果を最終回答として扱う
+- `{ stopAtToolNames: ['my_tool'] }` – 指定したいずれかのツールが呼ばれたら停止
+- `(context, toolResults) => ...` – 実行を終了すべきかどうかを返すカスタム関数
+
+```typescript
+const agent = new Agent({
+  ...,
+  toolUseBehavior: 'stop_on_first_tool',
+});
+```
+
+---
+
+## 次のステップ
+
+- [エージェントの実行](/openai-agents-js/ja/guides/running-agents) を学ぶ
+- [ツール](/openai-agents-js/ja/guides/tools)、[ガードレール](/openai-agents-js/ja/guides/guardrails)、[モデル](/openai-agents-js/ja/guides/models) を深掘りする
+- サイドバーの **@openai/agents** にある TypeDoc リファレンス全体を参照してください

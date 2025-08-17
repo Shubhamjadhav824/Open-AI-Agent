@@ -1,0 +1,140 @@
+---
+title: ストリーミング
+description: Stream agent output in real time using the Runner
+---
+
+import { Code } from '@astrojs/starlight/components';
+import basicStreamingExample from '../../../../../../examples/docs/streaming/basicStreaming.ts?raw';
+import nodeTextStreamExample from '../../../../../../examples/docs/streaming/nodeTextStream.ts?raw';
+import handleAllEventsExample from '../../../../../../examples/docs/streaming/handleAllEvents.ts?raw';
+import streamedHITLExample from '../../../../../../examples/docs/streaming/streamedHITL.ts?raw';
+
+Agents SDK は、モデルやその他の実行ステップからの出力を段階的に配信できます。ストリーミングにより UI が応答性を保ち、すべての最終実行結果を待たずにユーザーを更新できます。
+
+## ストリーミングの有効化
+
+`Runner.run()` に `{ stream: true }` オプションを渡すと、完全な実行結果ではなくストリーミングオブジェクトを取得します:
+
+<Code
+  lang="typescript"
+  code={basicStreamingExample}
+  title="ストリーミングの有効化"
+/>
+
+ストリーミングが有効な場合、返される `stream` は `AsyncIterable` インターフェースを実装します。返される各イベントは、その実行中に何が起きたかを表すオブジェクトです。ストリームはエージェントの実行の異なる部分を表す 3 種類のイベントタイプのいずれかを返します。多くのアプリケーションはモデルのテキストだけを必要とするため、ストリームにはそのためのヘルパーも用意されています。
+
+### テキスト出力の取得
+
+`stream.toTextStream()` を呼び出すと、生成されたテキストのストリームを取得できます。`compatibleWithNodeStreams` が `true` のとき、戻り値は通常の Node.js `Readable` です。`process.stdout` や他の出力先にそのままパイプできます。
+
+<Code
+  lang="typescript"
+  code={nodeTextStreamExample}
+  title="到着したテキストを逐次ログ出力する"
+  meta={`{13-17}`}
+/>
+
+`stream.completed` の Promise は、実行および未完了のコールバックがすべて完了すると解決されます。これ以上出力がないことを確実にするには必ず await してください。
+
+### すべてのイベントの受信
+
+`for await` ループを使うと、到着した各イベントを検査できます。有用な情報として、低レベルのモデルイベント、エージェントの切り替え、そして SDK 固有の実行情報などがあります:
+
+<Code
+  lang="typescript"
+  code={handleAllEventsExample}
+  title="すべてのイベントをリッスンする"
+/>
+
+両方、つまりプレーンテキストのストリームと raw イベントストリームを出力する完全なスクリプトについては、[ストリーミングのサンプルコード](https://github.com/openai/openai-agents-js/tree/main/examples/agent-patterns/streamed.ts) を参照してください。
+
+## イベントタイプ
+
+ストリームは 3 種類のイベントタイプを返します:
+
+### raw_model_stream_event
+
+```ts
+type RunRawModelStreamEvent = {
+  type: 'raw_model_stream_event';
+  data: ResponseStreamEvent;
+};
+```
+
+例:
+
+```json
+{
+  "type": "raw_model_stream_event",
+  "data": {
+    "type": "output_text_delta",
+    "delta": "Hello"
+  }
+}
+```
+
+### run_item_stream_event
+
+```ts
+type RunItemStreamEvent = {
+  type: 'run_item_stream_event';
+  name: RunItemStreamEventName;
+  item: RunItem;
+};
+```
+
+ハンドオフのペイロード例:
+
+```json
+{
+  "type": "run_item_stream_event",
+  "name": "handoff_occurred",
+  "item": {
+    "type": "handoff_call",
+    "id": "h1",
+    "status": "completed",
+    "name": "transfer_to_refund_agent"
+  }
+}
+```
+
+### agent_updated_stream_event
+
+```ts
+type RunAgentUpdatedStreamEvent = {
+  type: 'agent_updated_stream_event';
+  agent: Agent<any, any>;
+};
+```
+
+例:
+
+```json
+{
+  "type": "agent_updated_stream_event",
+  "agent": {
+    "name": "Refund Agent"
+  }
+}
+```
+
+## ストリーミング中の Human in the loop （人間の介入）
+
+ストリーミングは、実行を一時停止するハンドオフ（たとえばツールに承認が必要な場合）と両立します。ストリームオブジェクトの `interruption` フィールドで割り込みにアクセスでき、各割り込みに対して `state.approve()` または `state.reject()` を呼び出すことで実行を継続できます。`{ stream: true }` で再度実行するとストリーミング出力が再開されます。
+
+<Code
+  lang="typescript"
+  code={streamedHITLExample}
+  title="ストリーミング中の人手による承認の処理"
+/>
+
+ユーザーと対話する、より充実した例は
+[`human-in-the-loop-stream.ts`](https://github.com/openai/openai-agents-js/tree/main/examples/agent-patterns/human-in-the-loop-stream.ts) です。
+
+## ヒント
+
+- すべての出力がフラッシュされるまで待機するために、終了前に必ず `stream.completed` を待ってください
+- 最初の `{ stream: true }` オプションは、それを指定した呼び出しにのみ適用されます。`RunState` で再実行する場合は、再度このオプションを指定する必要があります
+- アプリケーションがテキストの結果だけを必要とする場合は、個々のイベントオブジェクトを扱わなくて済むように `toTextStream()` を優先してください
+
+ストリーミングとイベントシステムを使うことで、エージェントをチャットインターフェース、ターミナルアプリケーション、またはユーザーが段階的な更新から恩恵を受けるあらゆる場所に統合できます。
